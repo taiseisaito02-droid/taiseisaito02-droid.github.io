@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>オリパ設計シミュレーター｜期待値・還元率・粗利を一画面で</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page:           #f9f9f7;
+    --surface-1:      #fcfcfb;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6; /* blue   */
+    --series-2:       #eb6834; /* orange */
+    --series-3:       #1baf7a; /* aqua   */
+    --good:           #0ca30c;
+    --critical:       #d03b3b;
+    --accent-soft:    rgba(42,120,214,0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page:           #0d0d0d;
+      --surface-1:      #1a1a19;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5;
+      --series-2:       #d95926;
+      --series-3:       #199e70;
+      --good:           #0ca30c;
+      --critical:       #d03b3b;
+      --accent-soft:    rgba(57,135,229,0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  header .badge {
+    display: inline-block; font-size: 12px; font-weight: 600;
+    color: var(--series-1); background: var(--accent-soft);
+    border-radius: 999px; padding: 3px 12px; margin-bottom: 10px;
+  }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: 0.01em; }
+  .lead { color: var(--text-secondary); margin: 0 0 8px; font-size: 14.5px; }
+  .disclaimer { color: var(--text-muted); font-size: 12px; margin: 0 0 24px; }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px 22px 20px;
+    margin-bottom: 20px;
+  }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .card > .sub { color: var(--text-muted); font-size: 12.5px; margin: 0 0 16px; }
+
+  /* ---- 入力まわり ---- */
+  .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .preset-row button {
+    font: inherit; font-size: 13px; cursor: pointer;
+    padding: 6px 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: transparent; color: var(--text-secondary);
+  }
+  .preset-row button.active {
+    background: var(--accent-soft); color: var(--series-1);
+    border-color: var(--series-1); font-weight: 600;
+  }
+  .grid-inputs {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px; margin-bottom: 16px;
+  }
+  label.field { display: block; font-size: 12px; color: var(--text-secondary); }
+  label.field span.name { display: block; margin-bottom: 4px; }
+  input[type="number"], input[type="text"], select {
+    width: 100%; font: inherit; font-size: 14px;
+    padding: 7px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--page); color: var(--text-primary);
+  }
+  input:focus, select:focus { outline: 2px solid var(--series-1); outline-offset: 1px; }
+
+  table.prizes { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.prizes th {
+    text-align: left; font-weight: 600; color: var(--text-muted); font-size: 12px;
+    padding: 6px 8px; border-bottom: 1px solid var(--grid);
+  }
+  table.prizes td { padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  table.prizes td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+  table.prizes input { padding: 5px 8px; font-size: 13.5px; }
+  .row-del {
+    border: none; background: none; color: var(--text-muted); cursor: pointer;
+    font-size: 16px; line-height: 1; padding: 4px 6px; border-radius: 6px;
+  }
+  .row-del:hover { color: var(--critical); background: var(--accent-soft); }
+  .add-row {
+    margin-top: 10px; font: inherit; font-size: 13px; cursor: pointer;
+    border: 1px dashed var(--baseline); background: transparent; color: var(--text-secondary);
+    border-radius: 8px; padding: 6px 14px;
+  }
+  .error-msg { color: var(--critical); font-size: 13px; margin-top: 10px; font-weight: 600; }
+
+  /* ---- stat tiles ---- */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .tile {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .tile .t-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 2px; }
+  .tile .t-value { font-size: 24px; font-weight: 600; letter-spacing: 0.01em; }
+  .tile .t-note  { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+  .tiles.inner { margin: 4px 0 18px; }
+  .tiles.inner .tile { background: var(--page); }
+
+  .hero-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .hero-num { font-size: 44px; font-weight: 650; line-height: 1.1; }
+  .hero-cap { font-size: 13px; color: var(--text-secondary); }
+
+  .controls-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 14px; }
+  .controls-row label.field { width: 150px; }
+
+  /* ---- charts ---- */
+  .chart-box { position: relative; }
+  svg text { font-family: inherit; }
+  .axis-label { font-size: 11px; fill: var(--text-muted); }
+  .direct-label { font-size: 11px; fill: var(--text-secondary); }
+  .ref-label { font-size: 11px; fill: var(--text-secondary); font-weight: 600; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 50; display: none;
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    color: var(--text-primary); box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    max-width: 240px;
+  }
+  #tooltip .tt-title { font-weight: 600; margin-bottom: 2px; }
+  #tooltip .tt-sub { color: var(--text-secondary); }
+
+  /* ---- percentile table ---- */
+  table.ptable { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 14px; }
+  table.ptable th {
+    text-align: left; font-weight: 600; color: var(--text-muted); font-size: 12px;
+    padding: 6px 8px; border-bottom: 1px solid var(--grid);
+  }
+  table.ptable td { padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  table.ptable td.v { text-align: right; }
+  td.gain { color: var(--good); font-weight: 600; }
+  td.loss { color: var(--critical); }
+
+  /* ---- stacked bar & legend ---- */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--text-secondary); margin-top: 10px; }
+  .legend .key { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  .insight {
+    background: var(--accent-soft); border-radius: 10px;
+    padding: 12px 16px; font-size: 13.5px; margin-top: 16px; color: var(--text-primary);
+  }
+  .insight strong { font-weight: 650; }
+
+  details.model {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px 22px; margin-bottom: 20px;
+    font-size: 13.5px; color: var(--text-secondary);
+  }
+  details.model summary { cursor: pointer; font-weight: 600; color: var(--text-primary); font-size: 14px; }
+  details.model ul { padding-left: 20px; }
+  details.model li { margin: 6px 0; }
+
+  footer { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="badge">AI制作プロダクト</div>
+  <h1>オリパ設計シミュレーター</h1>
+  <p class="lead">賞品構成を入力すると、ユーザー視点の「期待値・回収確率」と運営視点の「粗利・売上内訳」を同時に可視化するツール。オリパは"還元率(ユーザー体験)と粗利(事業性)のトレードオフ設計"が肝であり、その意思決定を1画面で支援する。</p>
+  <p class="disclaimer">※ 数値・プリセットはすべて架空のサンプルであり、実在するサービス・商品の構成とは一切関係ありません。</p>
+</header>
+
+<!-- ============ 1. 入力 ============ -->
+<section class="card">
+  <h2>1. オリパ構成を入力</h2>
+  <p class="sub">プリセットを選ぶか、価格・口数・賞品テーブルを自由に編集する。変更は即座に全指標へ反映される。</p>
+
+  <div class="preset-row" id="presets"></div>
+
+  <div class="grid-inputs">
+    <label class="field"><span class="name">1口あたり価格（円）</span>
+      <input type="number" id="in-price" min="1" step="50"></label>
+    <label class="field"><span class="name">総口数</span>
+      <input type="number" id="in-total" min="1" step="100"></label>
+    <label class="field"><span class="name">ハズレ1口の平均価値（円）</span>
+      <input type="number" id="in-hazure" min="0" step="10"></label>
+    <label class="field"><span class="name">賞品の仕入原価率（%）</span>
+      <input type="number" id="in-cost" min="1" max="150" step="1"></label>
+    <label class="field"><span class="name">決済・運営手数料率（%）</span>
+      <input type="number" id="in-fee" min="0" max="30" step="0.5"></label>
+  </div>
+
+  <table class="prizes">
+    <thead>
+      <tr><th>賞</th><th>1枚あたり市場価値（円）</th><th>封入口数</th><th style="text-align:right">還元寄与</th><th></th></tr>
+    </thead>
+    <tbody id="prize-body"></tbody>
+    <tfoot>
+      <tr>
+        <td style="color:var(--text-muted)">ハズレ（自動計算）</td>
+        <td class="num" id="hazure-val"></td>
+        <td class="num" id="hazure-count"></td>
+        <td class="num" id="hazure-contrib"></td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+  <button class="add-row" id="add-row">＋ 賞品行を追加</button>
+  <div class="error-msg" id="err" hidden></div>
+</section>
+
+<!-- ============ 2. KPI ============ -->
+<div class="tiles" id="kpi-tiles" style="margin-bottom:20px"></div>
+
+<!-- ============ 3. ユーザー視点 ============ -->
+<section class="card">
+  <h2>2. ユーザー視点 — 回収額シミュレーション</h2>
+  <p class="sub">実際のオリパと同じ「引くたびに山が減る」非復元抽選をモンテカルロ法（4,000試行）で再現し、購入口数ごとの回収額の分布を描く。</p>
+
+  <div class="controls-row">
+    <label class="field"><span class="name">購入口数</span>
+      <select id="in-draws">
+        <option value="1">1口</option>
+        <option value="10" selected>10口</option>
+        <option value="30">30口</option>
+        <option value="50">50口</option>
+        <option value="100">100口</option>
+      </select></label>
+    <div>
+      <div class="hero-line">
+        <div class="hero-num" id="hero-prob">–</div>
+        <div class="hero-cap" id="hero-cap">支払額以上を回収できる確率</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-box" id="hist-box"></div>
+  <table class="ptable" id="ptable"></table>
+  <div class="insight" id="user-insight"></div>
+</section>
+
+<!-- ============ 4. 運営視点 ============ -->
+<section class="card">
+  <h2>3. 運営視点 — 完売時の収支設計</h2>
+  <p class="sub">同じ構成を事業側から見る。還元率を上げるほどユーザー体験は良くなるが、粗利は薄くなる。その均衡点を確認する。</p>
+
+  <div class="tiles inner" id="biz-tiles"></div>
+
+  <div class="chart-box" id="stack-box"></div>
+  <div class="legend" id="stack-legend"></div>
+  <div class="insight" id="biz-insight"></div>
+</section>
+
+<!-- ============ 5. モデルの前提 ============ -->
+<details class="model">
+  <summary>モデルの前提と設計意図（審査者向けメモ）</summary>
+  <ul>
+    <li><strong>還元率（RTP）</strong>＝（全賞品の市場価値合計＋ハズレ価値合計）÷（1口価格×総口数）。完売を前提とした理論値。</li>
+    <li><strong>非復元抽選</strong>：オリパは口数が有限で、引かれた口は山から消える。復元抽選（毎回同じ確率）より現実に近い分布を得るため、口プールから重み付きで引き当てて残数を減らす方式を実装した。</li>
+    <li><strong>モンテカルロ法</strong>：解析解が煩雑になる「k口購入時の回収額分布」を4,000試行のシミュレーションで近似。ヒストグラム・百分位・回収確率はすべてこの試行結果から算出している。</li>
+    <li><strong>運営視点</strong>：完売時売上から賞品調達原価（市場価値×仕入原価率）と決済・運営手数料を差し引いた粗利を表示。仕入原価率を動かすことで「買取・自社在庫の強みが粗利に直結する」構造が確認できる。</li>
+    <li><strong>制作について</strong>：企画・仕様設計・実装・検証のすべてをAI（Claude）との対話で行い、単一HTMLファイル（外部ライブラリ・通信なし）として完結させた。</li>
+  </ul>
+</details>
+
+<footer>
+  制作：齊藤泰誠 ／ AI（Claude）を活用して企画・実装　|　本ツールは学習・提案目的のシミュレーターであり、実在の商品設計・確率を示すものではありません。
+</footer>
+
+</div>
+<div id="tooltip"></div>
+
+<script>
+"use strict";
+
+/* ---------------- 状態 ---------------- */
+const state = {
+  price: 500, total: 1000, hazure: 100, costRate: 70, feeRate: 3.5,
+  prizes: [], draws: 10, preset: 0
+};
+
+const PRESETS = [
+  {
+    name: "スタンダード型",
+    price: 500, total: 1000, hazure: 100, costRate: 70, feeRate: 3.5,
+    prizes: [
+      { name: "S賞", value: 30000, count: 1 },
+      { name: "A賞", value: 10000, count: 5 },
+      { name: "B賞", value: 3000,  count: 30 },
+      { name: "C賞", value: 800,   count: 100 }
+    ]
+  },
+  {
+    name: "ロマン型（一撃特化）",
+    price: 1000, total: 2000, hazure: 150, costRate: 70, feeRate: 3.5,
+    prizes: [
+      { name: "SS賞", value: 400000, count: 1 },
+      { name: "S賞",  value: 50000,  count: 4 },
+      { name: "A賞",  value: 10000,  count: 30 },
+      { name: "B賞",  value: 2000,   count: 150 }
+    ]
+  },
+  {
+    name: "高還元型（薄利多売）",
+    price: 300, total: 500, hazure: 80, costRate: 70, feeRate: 3.5,
+    prizes: [
+      { name: "S賞", value: 15000, count: 1 },
+      { name: "A賞", value: 3000,  count: 10 },
+      { name: "B賞", value: 800,   count: 60 }
+    ]
+  }
+];
+
+const yen = new Intl.NumberFormat("ja-JP");
+const fmtY = v => yen.format(Math.round(v)) + "円";
+const pct  = (v, d = 1) => (v * 100).toFixed(d) + "%";
+const $ = id => document.getElementById(id);
+
+/* ---------------- 計算 ---------------- */
+function derive() {
+  const prizeCount = state.prizes.reduce((s, p) => s + (p.count || 0), 0);
+  const hazureCount = state.total - prizeCount;
+  const prizePayout = state.prizes.reduce((s, p) => s + (p.value || 0) * (p.count || 0), 0);
+  const hazurePayout = Math.max(hazureCount, 0) * state.hazure;
+  const revenue = state.price * state.total;
+  const payout = prizePayout + hazurePayout;
+  const rtp = revenue > 0 ? payout / revenue : 0;
+  const bigThreshold = state.price * 10; // 「大当たり」=1口価格の10倍以上
+  const bigCount = state.prizes.filter(p => p.value >= bigThreshold)
+                               .reduce((s, p) => s + p.count, 0);
+  return {
+    total: state.total,
+    prizeCount, hazureCount, prizePayout, hazurePayout,
+    revenue, payout, rtp, bigThreshold, bigCount,
+    valid: hazureCount >= 0 && state.total > 0 && state.price > 0
+  };
+}
+
+/* 非復元抽選のモンテカルロ。tiers=[{value,count}] からk口引く試行をtrials回 */
+function monteCarlo(tiers, totalN, k, trials) {
+  const baseCounts = tiers.map(t => t.count);
+  const values = tiers.map(t => t.value);
+  const results = new Float64Array(trials);
+  for (let t = 0; t < trials; t++) {
+    const counts = baseCounts.slice();
+    let remaining = totalN;
+    let sum = 0;
+    const draws = Math.min(k, totalN);
+    for (let d = 0; d < draws; d++) {
+      let r = Math.floor(Math.random() * remaining);
+      for (let i = 0; i < counts.length; i++) {
+        if (r < counts[i]) { sum += values[i]; counts[i]--; break; }
+        r -= counts[i];
+      }
+      remaining--;
+    }
+    results[t] = sum;
+  }
+  return Array.from(results).sort((a, b) => a - b);
+}
+
+const quantile = (sorted, q) => {
+  if (!sorted.length) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
+  return sorted[idx];
+};
+
+/* ---------------- 入力UI ---------------- */
+function buildPresetButtons() {
+  const box = $("presets");
+  box.innerHTML = "";
+  PRESETS.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.textContent = p.name;
+    b.className = i === state.preset ? "active" : "";
+    b.onclick = () => loadPreset(i);
+    box.appendChild(b);
+  });
+}
+
+function loadPreset(i) {
+  const p = PRESETS[i];
+  state.preset = i;
+  state.price = p.price; state.total = p.total; state.hazure = p.hazure;
+  state.costRate = p.costRate; state.feeRate = p.feeRate;
+  state.prizes = p.prizes.map(x => ({ ...x }));
+  syncInputs(); buildPresetButtons(); buildPrizeTable(); update();
+}
+
+function syncInputs() {
+  $("in-price").value = state.price;
+  $("in-total").value = state.total;
+  $("in-hazure").value = state.hazure;
+  $("in-cost").value = state.costRate;
+  $("in-fee").value = state.feeRate;
+}
+
+function markCustom() {
+  if (state.preset !== -1) { state.preset = -1; buildPresetButtons(); }
+}
+
+function buildPrizeTable() {
+  const tb = $("prize-body");
+  tb.innerHTML = "";
+  state.prizes.forEach((p, i) => {
+    const tr = document.createElement("tr");
+
+    const tdName = document.createElement("td");
+    const inName = document.createElement("input");
+    inName.type = "text"; inName.value = p.name; inName.style.width = "90px";
+    inName.oninput = () => { p.name = inName.value; markCustom(); update(); };
+    tdName.appendChild(inName);
+
+    const tdVal = document.createElement("td");
+    const inVal = document.createElement("input");
+    inVal.type = "number"; inVal.min = "0"; inVal.step = "100"; inVal.value = p.value;
+    inVal.oninput = () => { p.value = +inVal.value || 0; markCustom(); update(); };
+    tdVal.appendChild(inVal);
+
+    const tdCnt = document.createElement("td");
+    const inCnt = document.createElement("input");
+    inCnt.type = "number"; inCnt.min = "0"; inCnt.step = "1"; inCnt.value = p.count;
+    inCnt.oninput = () => { p.count = Math.max(0, Math.floor(+inCnt.value || 0)); markCustom(); update(); };
+    tdCnt.appendChild(inCnt);
+
+    const tdC = document.createElement("td");
+    tdC.className = "num"; tdC.dataset.contrib = i;
+
+    const tdDel = document.createElement("td");
+    const del = document.createElement("button");
+    del.className = "row-del"; del.textContent = "×"; del.title = "行を削除";
+    del.onclick = () => { state.prizes.splice(i, 1); markCustom(); buildPrizeTable(); update(); };
+    tdDel.appendChild(del);
+
+    tr.append(tdName, tdVal, tdCnt, tdC, tdDel);
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------------- 描画部品 ---------------- */
+const tooltip = $("tooltip");
+function showTip(html, ev) {
+  tooltip.innerHTML = html;
+  tooltip.style.display = "block";
+  const pad = 14;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  const r = tooltip.getBoundingClientRect();
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tooltip.style.left = x + "px"; tooltip.style.top = y + "px";
+}
+function hideTip() { tooltip.style.display = "none"; }
+
+function roundedTopRect(x, y, w, h, r) {
+  if (h <= 0) return "";
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h} L${x},${y + r} Q${x},${y} ${x + r},${y}` +
+         ` L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h} Z`;
+}
+
+function tile(label, value, note) {
+  return `<div class="tile"><div class="t-label">${label}</div>` +
+         `<div class="t-value">${value}</div>` +
+         (note ? `<div class="t-note">${note}</div>` : "") + `</div>`;
+}
+
+/* ---------------- メイン更新 ---------------- */
+let mcCache = null;
+
+function update() {
+  const d = derive();
+
+  /* ハズレ行・寄与表示 */
+  $("hazure-val").textContent = fmtY(state.hazure);
+  $("hazure-count").textContent = d.hazureCount >= 0 ? yen.format(d.hazureCount) + "口" : "―";
+  $("hazure-contrib").textContent = d.hazureCount >= 0 ? fmtY(d.hazurePayout) : "―";
+  document.querySelectorAll("[data-contrib]").forEach(td => {
+    const p = state.prizes[+td.dataset.contrib];
+    td.textContent = p ? fmtY(p.value * p.count) : "";
+  });
+
+  const err = $("err");
+  if (!d.valid) {
+    err.hidden = false;
+    err.textContent = d.hazureCount < 0
+      ? `賞品口数の合計（${yen.format(d.prizeCount)}口）が総口数を超えています。総口数を増やすか封入数を減らしてください。`
+      : "価格と総口数は1以上で入力してください。";
+    return;
+  }
+  err.hidden = true;
+
+  /* KPIタイル */
+  const oneDrawBig = d.bigCount / d.total;
+  $("kpi-tiles").innerHTML =
+    tile("還元率（RTP）", pct(d.rtp), "総還元額 ÷ 完売時売上") +
+    tile("期待値（1口あたり）", fmtY(d.payout / d.total), `1口${fmtY(state.price)}に対して`) +
+    tile("期待損失（1口あたり）", fmtY(state.price - d.payout / d.total), "価格 − 期待値") +
+    tile("大当たり確率（1口）", pct(oneDrawBig, 2), `価格10倍(${fmtY(d.bigThreshold)})以上 ${yen.format(d.bigCount)}口封入`);
+
+  /* モンテカルロ */
+  const k = state.draws;
+  const tiers = state.prizes.filter(p => p.count > 0).map(p => ({ value: p.value, count: p.count }));
+  if (d.hazureCount > 0) tiers.push({ value: state.hazure, count: d.hazureCount });
+  const sorted = monteCarlo(tiers, d.total, k, 4000);
+  mcCache = sorted;
+
+  const cost = state.price * Math.min(k, d.total);
+  const winProb = sorted.filter(v => v >= cost).length / sorted.length;
+  $("hero-prob").textContent = pct(winProb);
+  $("hero-cap").textContent = `${yen.format(Math.min(k, d.total))}口（${fmtY(cost)}）購入時に、支払額以上を回収できる確率`;
+
+  drawHistogram(sorted, cost);
+  drawPercentileTable(sorted, cost);
+
+  const median = quantile(sorted, 0.5);
+  $("user-insight").innerHTML =
+    `<strong>読み解き：</strong>この構成の還元率は<strong>${pct(d.rtp)}</strong>。` +
+    `${yen.format(k)}口購入時の回収額の中央値は<strong>${fmtY(median)}</strong>（支払額${fmtY(cost)}）で、` +
+    `元が取れる確率は<strong>${pct(winProb)}</strong>。` +
+    (winProb < 0.2
+      ? "分布の山は支払額より左にあり、「大半は負けるが上振れがある」という射幸性の構造が読み取れる。"
+      : "回収確率が高く、ユーザー満足は得やすい一方で運営側の粗利余地は薄い構成といえる。");
+
+  /* 運営視点 */
+  const cogs = d.payout * (state.costRate / 100);
+  const fee = d.revenue * (state.feeRate / 100);
+  const profit = d.revenue - cogs - fee;
+  const margin = profit / d.revenue;
+
+  $("biz-tiles").innerHTML =
+    tile("完売時売上", fmtY(d.revenue), `${fmtY(state.price)} × ${yen.format(d.total)}口`) +
+    tile("賞品調達原価", fmtY(cogs), `市場価値の${state.costRate}%で仕入と仮定`) +
+    tile("決済・運営手数料", fmtY(fee), `売上の${state.feeRate}%`) +
+    tile("粗利", fmtY(profit), `粗利率 ${pct(margin)}`);
+
+  drawStackedBar(d.revenue, cogs, fee, profit);
+
+  const beCost = d.payout > 0 ? ((d.revenue - fee) / d.payout) * 100 : 0;
+  $("biz-insight").innerHTML = profit >= 0
+    ? `<strong>読み解き：</strong>還元率${pct(d.rtp)}と粗利率${pct(margin)}が両立している。` +
+      `仕入原価率が<strong>${beCost.toFixed(1)}%</strong>を超えると赤字に転じるため、` +
+      `買取や自社在庫による調達コスト低減がそのまま「還元率を上げられる余地」になる構造が分かる。`
+    : `<strong>警告：</strong>この構成は完売しても<strong>赤字</strong>になる。還元率を下げるか、` +
+      `仕入原価率を${beCost.toFixed(1)}%未満に抑える必要がある。`;
+}
+
+/* ---------------- ヒストグラム ---------------- */
+function drawHistogram(sorted, cost) {
+  const W = 760, H = 300;
+  const m = { top: 24, right: 16, bottom: 46, left: 46 };
+  const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+
+  /* ビン設計：p99までを本体、それ以上は「上振れ」ビンへ。ビン幅は切りのいい数に丸める */
+  const p99 = quantile(sorted, 0.99);
+  const rawUpper = Math.max(p99, cost * 1.6, 1);
+  const nBins = 13;
+  const niceStep = raw => {
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    for (const s of [1, 2, 2.5, 5, 10]) if (raw <= s * pow) return s * pow;
+    return 10 * pow;
+  };
+  const binW = niceStep(rawUpper / nBins);
+  const upper = binW * nBins;
+  const bins = new Array(nBins + 1).fill(0); // 最後は overflow
+  sorted.forEach(v => {
+    const idx = v >= upper ? nBins : Math.min(nBins - 1, Math.floor(v / binW));
+    bins[idx]++;
+  });
+  const probs = bins.map(c => c / sorted.length);
+  /* Y軸上限は5%刻みで切り上げ、目盛りが整数%になるようにする */
+  const rawMax = Math.max(...probs, 0.0001);
+  const maxP = Math.ceil(rawMax * 100 / 20) * 20 / 100;
+
+  const slot = iw / (nBins + 1);
+  const barW = Math.min(24, slot - 8);
+  const x = i => m.left + i * slot + (slot - barW) / 2;
+  const y = p => m.top + ih * (1 - p / maxP);
+
+  let g = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="回収額の分布ヒストグラム" style="width:100%;height:auto;display:block">`;
+
+  /* グリッド＆Y軸 */
+  const ySteps = 4;
+  for (let i = 0; i <= ySteps; i++) {
+    const p = maxP * i / ySteps;
+    const yy = y(p);
+    g += `<line x1="${m.left}" y1="${yy}" x2="${W - m.right}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>`;
+    g += `<text class="axis-label" x="${m.left - 6}" y="${yy + 3.5}" text-anchor="end">${(p * 100).toFixed(0)}%</text>`;
+  }
+  g += `<line x1="${m.left}" y1="${m.top + ih}" x2="${W - m.right}" y2="${m.top + ih}" stroke="var(--baseline)" stroke-width="1"/>`;
+
+  /* バー */
+  const fmtShort = v => v >= 10000 ? (v / 10000).toLocaleString("ja-JP", { maximumFractionDigits: 1 }) + "万" : yen.format(Math.round(v));
+  for (let i = 0; i <= nBins; i++) {
+    const p = probs[i];
+    const h = ih * p / maxP;
+    const label = i === nBins
+      ? `${fmtShort(upper)}円以上`
+      : `${fmtShort(i * binW)}〜${fmtShort((i + 1) * binW)}円`;
+    g += `<path d="${roundedTopRect(x(i), y(p), barW, h, 4)}" fill="var(--series-1)"></path>`;
+    g += `<rect x="${m.left + i * slot}" y="${m.top}" width="${slot}" height="${ih}" fill="transparent" ` +
+         `data-tt="${label}｜確率 ${(p * 100).toFixed(1)}%"/>`;
+    if (i % 3 === 0 || i === nBins) {
+      g += `<text class="axis-label" x="${x(i) + barW / 2}" y="${m.top + ih + 16}" text-anchor="middle">${i === nBins ? "上振れ" : fmtShort(i * binW)}</text>`;
+    }
+  }
+
+  /* 支払額の基準線 */
+  const costX = m.left + Math.min(cost / upper, 1.04) * (slot * nBins) ;
+  g += `<line x1="${costX}" y1="${m.top - 4}" x2="${costX}" y2="${m.top + ih}" stroke="var(--series-2)" stroke-width="2" stroke-dasharray="none"/>`;
+  const anchor = costX > W - 150 ? "end" : "start";
+  g += `<text class="ref-label" x="${costX + (anchor === "start" ? 6 : -6)}" y="${m.top + 6}" text-anchor="${anchor}" fill="var(--series-2)">支払額 ${fmtY(cost)}</text>`;
+
+  g += `<text class="axis-label" x="${m.left}" y="${H - 8}">横軸：回収額（カード市場価値の合計）／縦軸：発生確率　※右端は${fmtShort(upper)}円以上の上振れをまとめたビン</text>`;
+  g += `</svg>`;
+
+  const box = $("hist-box");
+  box.innerHTML = g;
+  box.querySelectorAll("[data-tt]").forEach(el => {
+    el.addEventListener("mousemove", ev => {
+      const [t, s] = el.dataset.tt.split("｜");
+      showTip(`<div class="tt-title">${t}</div><div class="tt-sub">${s}</div>`, ev);
+    });
+    el.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/* ---------------- 百分位テーブル ---------------- */
+function drawPercentileTable(sorted, cost) {
+  const rows = [
+    ["下位10%（弱運）", quantile(sorted, 0.10)],
+    ["下位25%", quantile(sorted, 0.25)],
+    ["中央値", quantile(sorted, 0.50)],
+    ["上位25%", quantile(sorted, 0.75)],
+    ["上位10%（強運）", quantile(sorted, 0.90)],
+    ["上位1%（神引き）", quantile(sorted, 0.99)],
+    ["平均", sorted.reduce((a, b) => a + b, 0) / sorted.length]
+  ];
+  let html = `<thead><tr><th>シナリオ</th><th style="text-align:right">回収額</th><th style="text-align:right">損益（対 支払額${fmtY(cost)}）</th></tr></thead><tbody>`;
+  rows.forEach(([label, v]) => {
+    const diff = v - cost;
+    html += `<tr><td>${label}</td><td class="v">${fmtY(v)}</td>` +
+            `<td class="v ${diff >= 0 ? "gain" : "loss"}">${diff >= 0 ? "+" : "−"}${fmtY(Math.abs(diff))}</td></tr>`;
+  });
+  $("ptable").innerHTML = html + "</tbody>";
+}
+
+/* ---------------- 売上内訳スタックバー ---------------- */
+function drawStackedBar(revenue, cogs, fee, profit) {
+  const W = 760, H = 88;
+  const m = { left: 8, right: 8, top: 26, bottom: 8 };
+  const iw = W - m.left - m.right;
+  const barH = 24, gap = 2;
+  const segs = [
+    { name: "賞品調達原価", v: cogs, color: "var(--series-1)" },
+    { name: "決済・運営手数料", v: fee, color: "var(--series-2)" },
+    { name: "粗利", v: Math.max(profit, 0), color: "var(--series-3)" }
+  ];
+  const totalV = segs.reduce((s, x) => s + x.v, 0) || 1;
+  let g = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="完売時売上の内訳" style="width:100%;height:auto;display:block">`;
+  g += `<text class="axis-label" x="${m.left}" y="14">完売時売上 ${fmtY(revenue)} の内訳${profit < 0 ? "（粗利がマイナスのため原価・手数料のみ表示）" : ""}</text>`;
+  let cx = m.left;
+  segs.forEach(s => {
+    const w = Math.max(0, iw * s.v / totalV - gap);
+    if (w <= 0) return;
+    g += `<rect x="${cx}" y="${m.top}" width="${w}" height="${barH}" rx="4" fill="${s.color}" ` +
+         `data-tt="${s.name}｜${fmtY(s.v)}（売上比 ${pct(s.v / revenue)}）"/>`;
+    if (w > 90) {
+      g += `<text x="${cx + 8}" y="${m.top + barH / 2 + 4}" font-size="11" fill="#ffffff">${s.name} ${pct(s.v / revenue, 0)}</text>`;
+    }
+    cx += w + gap;
+  });
+  g += `</svg>`;
+  const box = $("stack-box");
+  box.innerHTML = g;
+  box.querySelectorAll("[data-tt]").forEach(el => {
+    el.addEventListener("mousemove", ev => {
+      const [t, s] = el.dataset.tt.split("｜");
+      showTip(`<div class="tt-title">${t}</div><div class="tt-sub">${s}</div>`, ev);
+    });
+    el.addEventListener("mouseleave", hideTip);
+  });
+  $("stack-legend").innerHTML = segs.map(s =>
+    `<span class="key"><span class="sw" style="background:${s.color}"></span>${s.name}</span>`).join("");
+}
+
+/* ---------------- イベント ---------------- */
+[["in-price", "price"], ["in-total", "total"], ["in-hazure", "hazure"],
+ ["in-cost", "costRate"], ["in-fee", "feeRate"]].forEach(([id, key]) => {
+  $(id).addEventListener("input", () => {
+    state[key] = +$(id).value || 0;
+    markCustom(); update();
+  });
+});
+$("in-draws").addEventListener("change", () => { state.draws = +$("in-draws").value; update(); });
+$("add-row").addEventListener("click", () => {
+  state.prizes.push({ name: "新規賞", value: 1000, count: 10 });
+  markCustom(); buildPrizeTable(); update();
+});
+
+/* ---------------- 初期化 ---------------- */
+loadPreset(0);
+</script>
+</body>
+</html>
